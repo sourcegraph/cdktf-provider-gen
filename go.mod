@@ -2,6 +2,8 @@ module github.com/sourcegraph/cdktf-provider-gen
 
 go 1.26.2
 
+toolchain go1.26.10
+
 require (
 	github.com/hashicorp/go-version v1.9.0
 	github.com/hashicorp/hc-install v0.9.5
