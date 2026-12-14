@@ -19,6 +19,12 @@ type Config struct {
 	// Target is the config of the target language
 	Target *Target `json:"target"`
 
+	// Resources, when set, limits a provider's bindings to these Go package
+	// names, such as "computeinstance" or "datagooglecomputeimage". The
+	// "provider" package is always kept. Empty means every resource. Large
+	// providers need it to stay under Go's 500 MiB module size limit.
+	Resources []string `json:"resources"`
+
 	// Output is the parent direcotry to write the generated code to.
 	// The final output directory will be <output>/<Target.Go.PackageName>
 	Output string `json:"output"`
@@ -47,6 +53,9 @@ func NewConfig(b []byte) (*Config, error) {
 	}
 	if c.Provider != nil && c.Module != nil {
 		return nil, errors.New("provider and module can't be set at the same time")
+	}
+	if len(c.Resources) > 0 && c.Provider == nil {
+		return nil, errors.New("resources can only be set for a provider")
 	}
 	if c.Target == nil {
 		return nil, errors.New("language target config is required")

@@ -84,6 +84,54 @@ output: gen
 			wantErr: autogold.Expect("provider and module can't be set at the same time"),
 		},
 		{
+			name: "valid provider with resources",
+			b: []byte(`
+name: google
+provider:
+  source: registry.terraform.io/hashicorp/google
+  version: 4.69.1
+resources:
+  - computeinstance
+  - datagooglecomputeimage
+target:
+  language: go
+  moduleName: github.com/sourcegraph/controller-cdktf/gen
+output: gen
+`),
+			want: autogold.Expect(&Config{
+				Name: "google", Provider: &cdktf.Source{
+					Source:  "registry.terraform.io/hashicorp/google",
+					Version: "4.69.1",
+				},
+				Target: &Target{Go: &GoTarget{
+					Language:    "go",
+					ModuleName:  "github.com/sourcegraph/controller-cdktf/gen",
+					PackageName: "google",
+				}},
+				Resources: []string{
+					"computeinstance",
+					"datagooglecomputeimage",
+				},
+				Output: "gen",
+			}),
+		},
+		{
+			name: "invalid: resources for a module",
+			b: []byte(`
+name: gkeprivate
+module:
+  source: terraform-google-modules/kubernetes-engine/google//modules/beta-private-cluster
+  version: "24.0.0"
+resources:
+  - computeinstance
+target:
+  language: go
+  moduleName: github.com/sourcegraph/controller-cdktf/gen
+output: gen
+`),
+			wantErr: autogold.Expect("resources can only be set for a provider"),
+		},
+		{
 			name: "invalid - unsupported target",
 			b: []byte(`
 name: gkeprivate
