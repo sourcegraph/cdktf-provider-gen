@@ -223,6 +223,11 @@ cdktf-provider-gen -config google.yaml -cdktn-version 0.24.0
 			if err := runner.Run().Wait(); err != nil {
 				return errors.Wrapf(err, "run: %q", cmd)
 			}
+			if cmd == "npm run fetch" && len(config.Resources) > 0 {
+				if err := pruneResources(filepath.Join(tmpDir, "src"), config.Resources); err != nil {
+					return errors.Wrap(err, "prune resources")
+				}
+			}
 		}
 
 		srcDir := filepath.Join(tmpDir, "dist", "go", config.Target.Go.PackageName)
@@ -254,6 +259,67 @@ cdktf-provider-gen -config google.yaml -cdktn-version 0.24.0
 
 		return nil
 	},
+}
+
+// pruneResources removes the resource directories that `cdktn get` wrote to
+// srcDir whose Go package name is not in allow, and drops their exports from
+// the provider's index files, so jsii compiles only the allowed resources.
+func pruneResources(srcDir string, allow []string) error {
+	keep := map[string]bool{"provider": true}
+	for _, r := range allow {
+		keep[r] = true
+	}
+	entries, err := os.ReadDir(srcDir)
+	if err != nil {
+		return errors.Wrap(err, "read src dir")
+	}
+	removed := map[string]bool{}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		pkg := strings.ReplaceAll(e.Name(), "-", "")
+		if keep[pkg] {
+			delete(keep, pkg)
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(srcDir, e.Name())); err != nil {
+			return errors.Wrapf(err, "remove %q", e.Name())
+		}
+		removed[e.Name()] = true
+	}
+	if len(keep) > 0 {
+		var missing []string
+		for r := range keep {
+			missing = append(missing, r)
+		}
+		sort.Strings(missing)
+		return errors.Errorf("resources not found in provider: %s", strings.Join(missing, ", "))
+	}
+	for _, index := range []string{"index.ts", "lazy-index.ts"} {
+		path := filepath.Join(srcDir, index)
+		b, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return errors.Wrapf(err, "read %q", index)
+		}
+		var lines []string
+		for _, line := range strings.Split(string(b), "\n") {
+			if _, rest, ok := strings.Cut(line, "'./"); ok {
+				dir, _, _ := strings.Cut(rest, "/")
+				dir, _, _ = strings.Cut(dir, "'")
+				if removed[dir] {
+					continue
+				}
+			}
+			lines = append(lines, line)
+		}
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0644); err != nil {
+			return errors.Wrapf(err, "write %q", index)
+		}
+	}
+	return nil
 }
 
 type nodeEnv struct {
