@@ -75,6 +75,34 @@ Finally, you will have a Go module created at `gen/google`. Once you push your c
 go get github.com/your-org/cdktf-providers/gen/google
 ```
 
+### Generating only some resources
+
+Go refuses any module whose files exceed 500 MiB, whether it comes from a module proxy or straight from Git. Large providers such as `google` and `google-beta` exceed that limit. List the resources you use under `resources` to generate only those:
+
+```yaml
+name: google
+provider:
+  source: registry.terraform.io/hashicorp/google
+  version: "8.12.0"
+resources:
+  - computeinstance
+  - datagooglecomputeimage
+target:
+  language: go
+  moduleName: github.com/your-org/cdktf-providers/gen
+  packageName: google
+output: gen
+```
+
+Each entry is the Go package name of a resource or data source, which is the last element of its import path. Derive it from the Terraform type name by removing underscores, after these adjustments:
+
+- For a resource, drop the provider name prefix when the type starts with it: `google_compute_instance` in the `google` provider is `computeinstance`. In `google-beta`, types such as `google_compute_backend_service_iam_member` don't start with `google_beta_`, so they keep it: `googlecomputebackendserviceiammember`.
+- For a data source, prefix the full type name with `data`: data source `google_compute_image` is `datagooglecomputeimage`.
+
+The `provider` package is always generated. The generator removes every other resource before jsii compiles the provider, so the module, its embedded JavaScript bundle, and generation time all shrink. Generation fails if an entry doesn't exist in the provider version, which catches resources that a provider upgrade renamed or removed.
+
+Leave `resources` unset to generate every resource.
+
 ## Troubleshooting
 
 ### Broken code generation error from `node`
